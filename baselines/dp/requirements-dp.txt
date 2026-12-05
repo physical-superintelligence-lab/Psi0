@@ -1,9 +1,9 @@
-transformers==4.44.2
+transformers==4.57.1
 opencv-python
 gdown
 pytest
 accelerate>=1.10.1
-diffusers==0.30.2
+diffusers==0.37.0
 transforms3d>=0.4.2
 torch==2.8.0
 torchaudio==2.8.0
