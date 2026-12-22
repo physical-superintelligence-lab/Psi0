@@ -14,6 +14,9 @@ class BatchMixtureSampler(Sampler):
     """
     Multi-node safe dataset mixture sampler.
     Example: datasets = [ds1, ds2], ratio = [4, 1]
+
+    Ranks take disjoint positions in a shared global draw of dataset/sample
+    pairs. Sampling is still with replacement, so individual examples may repeat.
     """
     def __init__(self, dataset_lens, mixture_ratios, num_samples_per_epoch, batch_size, seed=42):
         self.dataset_lens = dataset_lens
@@ -53,7 +56,9 @@ class BatchMixtureSampler(Sampler):
         dataset_ids_tensor = dataset_ids if isinstance(dataset_ids, torch.Tensor) else torch.tensor(dataset_ids)
         dataset_lens_tensor = torch.tensor(self.dataset_lens)
         lens_for_ids = dataset_lens_tensor[dataset_ids_tensor]
-        rand_indices = torch.floor(torch.rand(len(dataset_ids_tensor), generator=g) * lens_for_ids).long()
+        sample_draws = torch.rand(len(all_dataset_ids), generator=g)
+        rank_draws = sample_draws[self.rank::self.world_size]
+        rand_indices = torch.floor(rank_draws * lens_for_ids).long()
         indices = list(zip(dataset_ids_tensor.tolist(), rand_indices.tolist()))
         
         # Group indices into batches
