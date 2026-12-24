@@ -349,6 +349,7 @@ class ShardedLeRobotPsiX(ShardedDatasetMixin, LeRobotSingleDataset):
             dict[int, dict[str, Path]]: The video paths for all trajectories.
         """
         video_paths = {}
+        self._no_wm_trajectories: set[int] = set()
         for trajectory_id in self.trajectory_ids:
             if isinstance(trajectory_id, np.integer):
                 trajectory_id = trajectory_id.item()
@@ -358,15 +359,14 @@ class ShardedLeRobotPsiX(ShardedDatasetMixin, LeRobotSingleDataset):
             video_paths[trajectory_id] = {}
             for key in self.modality_keys["video"]:
                 assert key.startswith("video."), f"Video key must start with 'video.', got {key}"
-                # Skip path-column video keys (e.g. video.sub_goal whose
-                # original_key resolves to a parquet string column of
-                # per-segment jpg paths). They have no mp4 dir; per-step
-                # decode happens via the parent LeRobotSingleDataset.get_video.
-                # if self._is_path_column_video_key(key):
-                #     continue
-                video_paths[trajectory_id][key] = self.get_video_path(
-                    trajectory_id, key.replace("video.", "")
-                )
+                path = self.get_video_path(trajectory_id, key.replace("video.", ""))
+                # episode without a WM track: point at the real track, the WM branches skip it
+                if key.endswith("_wm") and not path.exists():
+                    src = self.get_video_path(trajectory_id, key[: -len("_wm")].replace("video.", ""))
+                    if src.exists():
+                        path = src
+                        self._no_wm_trajectories.add(trajectory_id)
+                video_paths[trajectory_id][key] = path
         return video_paths
 
     def get_all_parquet_paths(self) -> dict[int, Path]:
@@ -748,6 +748,7 @@ class ShardedLeRobotPsiX(ShardedDatasetMixin, LeRobotSingleDataset):
             bool(_wm_key) and has_wm and wm_source_prob > 0.0
             and random.random() < wm_source_prob
             and pinned is None
+            and trajectory_id not in self._no_wm_trajectories
         )
         sample_from_gt_goal_prob = self.modality_configs["subgoal"].kwargs.get("sample_from_gt_goal_prob", 1.0)
         # Only a pack whose annotation COLUMN is entirely absent is forced off the
@@ -805,7 +806,8 @@ class ShardedLeRobotPsiX(ShardedDatasetMixin, LeRobotSingleDataset):
             # consumes no randomness: a run with the key configured but the
             # probability zeroed stays bit-comparable to one without the key,
             # which is what makes it usable as a control arm.
-            if wm_key and wm_prob > 0.0 and random.random() < wm_prob:
+            if (wm_key and wm_prob > 0.0 and random.random() < wm_prob
+                    and trajectory_id not in self._no_wm_trajectories):
                 # World-model goal track. It is timestamp-aligned with the real
                 # one (wm[t] = WM(src[t - H])), so index current_step + H is the
                 # WM's H-ahead prediction computed FROM the current frame --

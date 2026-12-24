@@ -38,6 +38,7 @@ from psi.utils import flatten, shorten, move_to_device, rmse, seed_everything
 from psi.models.psi0 import Psi0Model
 
 class FinetuneTrainer(Trainer):
+    model_class = Psi0Model
 
     def __init__(self, cfg, device: torch.device):
         super().__init__(cfg, device)
@@ -324,7 +325,7 @@ class FinetuneTrainer(Trainer):
         # init pretrained vlm
         vlm_model = self.init_qwen3vl_models()
 
-        self.model = Psi0Model(
+        self.model = self.model_class(
             model_cfg=self.model_cfg,
             vlm_model=vlm_model,
         )
@@ -822,19 +823,7 @@ class FinetuneTrainer(Trainer):
             and self.accelerator.is_main_process
             and self.cfg.log.report_to == "wandb"
         ):
-            raw_imgs = batch["observations"]
-            # Support both torch.Tensor and numpy
-            if isinstance(raw_imgs, torch.Tensor):
-                raw_imgs = raw_imgs.detach().cpu().numpy()
-            # Log up to 4 images for visualization: concat them horizontally into one image
-            img_arrays = []
-            for i in range(min(10, len(raw_imgs))):
-                img = raw_imgs[i][0]  # t=0
-                img_arrays.append(img)
-
-            # Images are assumed to have same shape and 3 channels; concat directly
-            concat_img = np.concatenate(img_arrays, axis=1)
-            wandb.log({"observations": [wandb.Image(concat_img, caption=f"raw images {self.global_step}")]}, step=self.global_step)
+            self.log_observations(batch)
 
         # step_loss = self.accelerator.gather(losses["loss"].detach()).mean().item() # type:ignore
         # self.train_loss_tracker = step_loss
@@ -853,6 +842,13 @@ class FinetuneTrainer(Trainer):
         if losses.get("state_drop_frac") is not None:
             metrics["state_drop_frac"] = float(losses["state_drop_frac"])
         return (self.accelerator.sync_gradients, metrics)
+
+    def log_observations(self, batch):
+        raw_imgs = batch["observations"]
+        if isinstance(raw_imgs, torch.Tensor):
+            raw_imgs = raw_imgs.detach().cpu().numpy()
+        concat_img = np.concatenate([raw_imgs[i][0] for i in range(min(10, len(raw_imgs)))], axis=1)  # t=0
+        wandb.log({"observations": [wandb.Image(concat_img, caption=f"raw images {self.global_step}")]}, step=self.global_step)
 
     @torch.no_grad()
     def inference(self, eval_model, repacked_batch):

@@ -10,9 +10,13 @@ because delta magnitudes scale with the frame stride. Never overwrite
 assets/stats/egodex_stat_all.json: the psi0 scripts/checkpoints depend on it.
 
 Usage:
+    # psi0 (consecutive-frame deltas), data config taken from a training script
     python scripts/data/calc_egodex_stats.py \
-        --training_script scripts/train/psix/pretrain-egodex-psix-fast.sh \
+        --training_script scripts/train/psi0/pretrain-egodex-psi0-fast.sh \
         --output assets/stats/egodex_stat_all_30hz.json
+    # psix (relative to frame 0, 10Hz x 40 steps), data config given directly
+    python scripts/data/calc_egodex_stats.py --relative --root-dir /mnt/beegfs/datasets/egodex \
+        --chunk-size 40 --upsample-rate 3 --output assets/stats/egodex_stat_all_10hz_40.json
 """
 import argparse
 import json
@@ -35,34 +39,50 @@ if __name__ == "__main__":
                         help='stat_action_key the field transform will look up')
     parser.add_argument('--abs', action='store_true',
                         help='absolute camera-frame ee pose instead of relative-to-frame-0 delta')
+    parser.add_argument('--relative', action='store_true',
+                        help='psix relative actions (w.r.t. frame 0, wrist rotation as 6D); '
+                             'builds the EgoDex dataset directly from --root-dir/--chunk-size/--upsample-rate')
+    parser.add_argument('--root-dir', type=str, default="/mnt/beegfs/datasets/egodex")
+    parser.add_argument('--chunk-size', type=int, default=40)
+    parser.add_argument('--upsample-rate', type=int, default=3)
     args = parser.parse_args()
 
-    # Bootstrap: the training script's field transform loads args.output at config
-    # construction time, but that file is exactly what we are about to compute.
-    # Drop in the legacy stats as a placeholder (raw action collection below does
-    # not depend on them), then overwrite with the real values at the end.
-    import os
-    import shutil
-    if not os.path.exists(args.output):
-        shutil.copyfile("assets/stats/egodex_stat_all.json", args.output)
-        print(f"bootstrapped placeholder {args.output} from legacy stats")
+    from psi.utils import seed_everything
 
-    from psi.utils import parse_args_to_tyro_config, seed_everything
-    from psi.config.config import LaunchConfig
+    if args.relative:
+        from psi.data.egodex.egodex_dataset import EgoDexDataset
+        seed_everything(42)
+        raw_dataset = EgoDexDataset(
+            data_root=args.root_dir, upsample_rate=args.upsample_rate, chunk_size=args.chunk_size,
+            use_relative_actions=True,
+        )
+    else:
+        # Bootstrap: the training script's field transform loads args.output at config
+        # construction time, but that file is exactly what we are about to compute.
+        # Drop in the legacy stats as a placeholder (raw action collection below does
+        # not depend on them), then overwrite with the real values at the end.
+        import os
+        import shutil
+        if not os.path.exists(args.output):
+            shutil.copyfile("assets/stats/egodex_stat_all.json", args.output)
+            print(f"bootstrapped placeholder {args.output} from legacy stats")
 
-    config: LaunchConfig = parse_args_to_tyro_config(args.training_script)  # type: ignore
-    seed_everything(config.seed or 42)
+        from psi.utils import parse_args_to_tyro_config
+        from psi.config.config import LaunchConfig
 
-    data_cfg = config.data
-    assert args.abs or getattr(data_cfg, "use_delta_actions", False), \
-        "these stats are meant for delta actions"
+        config: LaunchConfig = parse_args_to_tyro_config(args.training_script)  # type: ignore
+        seed_everything(config.seed or 42)
 
-    # raw (pre-normalization) delta chunks: read the wrapped dataset directly so
-    # the field transform (which would normalize with the OLD stats) is bypassed
-    raw_dataset = data_cfg(split="train", transform_kwargs={}).raw_dataset
-    if args.abs:
-        raw_dataset.use_delta_actions = False
-        raw_dataset.use_abs_actions = True
+        data_cfg = config.data
+        assert args.abs or getattr(data_cfg, "use_delta_actions", False), \
+            "these stats are meant for delta actions"
+
+        # raw (pre-normalization) delta chunks: read the wrapped dataset directly so
+        # the field transform (which would normalize with the OLD stats) is bypassed
+        raw_dataset = data_cfg(split="train", transform_kwargs={}).raw_dataset
+        if args.abs:
+            raw_dataset.use_delta_actions = False
+            raw_dataset.use_abs_actions = True
 
     chunks = []
     for _ in tqdm.tqdm(range(args.num_samples)):

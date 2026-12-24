@@ -194,6 +194,24 @@ def convert_to_abs_actions(actions, chunk_size, cam_ext):
     return np.concatenate(out, axis=1)  # (N-1, 48)
 
 
+def convert_to_relative_actions(actions, cam_ext):
+    """Relative ee pose w.r.t. frame 0 of the chunk, in the frame-0 camera frame, for frames 1..N-1.
+    Per hand [wrist_xyz(3), wrist_6d(6), tips(15)] (both hands -> 48): xyz and fingertips are
+    displacements from frame 0, wrist rotation is R_i @ R_0^T as 6D (first two columns)."""
+    inv_ext = np.linalg.inv(cam_ext)
+    n = actions.shape[0]
+    out = []
+    for base in (0, 24):
+        wrist = np.stack([d9_to_mat44(actions[i, base:base + 9]) for i in range(n)])
+        wrist_cam = inv_ext[None] @ wrist
+        xyz = wrist_cam[1:, :3, 3] - wrist_cam[0:1, :3, 3]
+        rel = wrist_cam[1:, :3, :3] @ wrist_cam[0, :3, :3].T
+        six_d = np.concatenate([rel[:, :, 0], rel[:, :, 1]], axis=1)
+        tips = points_to_camera(actions[:, base + 9:base + 24].reshape(-1, 3), cam_ext).reshape(n, 15)
+        out += [xyz, six_d, tips[1:] - tips[0:1]]
+    return np.concatenate(out, axis=1).astype(np.float32)  # (N-1, 48)
+
+
 class EgoDexDataset:
     """EgoDex dataset loader"""
 
@@ -209,6 +227,7 @@ class EgoDexDataset:
         viz=False,
         use_delta_actions=False,
         use_abs_actions=False,
+        use_relative_actions=False,
         load_retarget=False,
         data_downsample=1,
     ):
@@ -226,6 +245,7 @@ class EgoDexDataset:
         self.viz = viz
         self.use_delta_actions = use_delta_actions
         self.use_abs_actions = use_abs_actions
+        self.use_relative_actions = use_relative_actions
         self.load_retarget = load_retarget
         # self.use_precomp_lang_embed = use_precomp_lang_embed
         # self.require_image = require_image
@@ -486,7 +506,7 @@ class EgoDexDataset:
                     # Construct 48-dimensional actions using current index
                     current_action = self.construct_48d_action(root, [index]) # (1, 48)
                 
-                window_shifted = self.use_delta_actions or self.use_abs_actions
+                window_shifted = self.use_delta_actions or self.use_abs_actions or self.use_relative_actions
                 chunk_size = self.chunk_size + 1 if window_shifted else self.chunk_size
                 # Future action sequence
                 action_end = min(
@@ -529,6 +549,8 @@ class EgoDexDataset:
 
                 if self.use_abs_actions:
                     actions = convert_to_abs_actions(actions, chunk_size, cam_ext)
+                elif self.use_relative_actions:
+                    actions = convert_to_relative_actions(actions, cam_ext)
                 elif self.use_delta_actions:
                     if self.load_retarget:
                         actions = actions[1:] - actions[:-1]

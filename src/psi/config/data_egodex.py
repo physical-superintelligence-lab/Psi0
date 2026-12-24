@@ -13,6 +13,7 @@ class EgoDexDataConfig(DataConfig):
     val_repo_ids: List[str] = []
     # val_chunk_size: int = 16 # original window size
     use_delta_actions: bool = True
+    use_relative_actions: bool = False
     load_retarget: bool = False
 
     def __call__(self, split: str = "train", transform_kwargs={}, **kwargs) -> TransformableDataset:
@@ -27,6 +28,7 @@ class EgoDexDataConfig(DataConfig):
             chunk_size=self.chunk_size,
             img_history_size=1,
             use_delta_actions=self.use_delta_actions,
+            use_relative_actions=self.use_relative_actions,
             load_retarget=self.load_retarget,
         )
         return MapStyleDataset(

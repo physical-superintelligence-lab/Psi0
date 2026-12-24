@@ -1,9 +1,14 @@
+"""Print the meta info and the columns of the first parquet of a LeRobot pack.
+
+Usage: python scripts/test/test_load_lerobot.py /mnt/beegfs/datasets/psix/lerobot_humanoid/g1_sonic/train
+"""
 import json
+import sys
 import numpy as np
 import pyarrow.parquet as pq
 from pathlib import Path
 
-DATASET_ROOT = Path(".data/psix_he_anno_0512/manual_label_v1_0512_lerobot/g1")
+DATASET_ROOT = Path(sys.argv[1])
 
 # Load meta info
 with open(DATASET_ROOT / "meta" / "info.json") as f:

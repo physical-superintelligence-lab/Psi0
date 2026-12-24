@@ -19,7 +19,7 @@ never a degenerate truncated take. ``random`` (with ``--seed``) and ``first`` ar
 also available.
 
 Actual splitting is delegated to split_lerobot_train_val.py, which re-indexes
-episodes contiguously, rewrites the parquet ``episode_index``, hardlinks videos,
+episodes contiguously, rewrites the parquet ``episode_index``, copies videos,
 and gives BOTH splits the same whole-dataset meta/stats.json so they normalize
 identically.
 
@@ -98,7 +98,6 @@ def main() -> None:
     ap.add_argument("--strategy", choices=["median", "random", "first"], default="median",
                     help="Which episode(s) to hold out within a group (default median length).")
     ap.add_argument("--seed", type=int, default=0, help="Seed for --strategy random.")
-    ap.add_argument("--mode", choices=["hardlink", "copy", "symlink"], default="hardlink")
     ap.add_argument("--force", action="store_true")
     ap.add_argument("--dry-run", action="store_true",
                     help="Print the grouping and the chosen val episodes; write nothing.")
@@ -184,7 +183,6 @@ def main() -> None:
         sys.executable, str(Path(__file__).with_name("split_lerobot_train_val.py")),
         "--src", str(src), "--train", str(train), "--val", str(val),
         "--val-episodes", ",".join(map(str, val_eps)),
-        "--mode", args.mode,
     ]
     if args.force:
         cmd.append("--force")

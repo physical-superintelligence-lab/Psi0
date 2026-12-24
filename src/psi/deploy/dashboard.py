@@ -87,7 +87,7 @@ def reset_dashboard() -> None:
 def dashboard_loop(stop_event: "threading.Event", start_time: float, refresh_hz: float = 3.0,
                    log_path: str | None = None, title: str | None = None) -> None:
     """`title` overrides the panel heading, so a server other than serve_psix
-    (e.g. serve_psi0_sonic) names itself; None keeps the psix titles."""
+    (e.g. serve_psi0_sonic) names itself; None keeps the psix title."""
     from rich.live import Live
     from rich.table import Table
     from rich.panel import Panel
@@ -120,51 +120,38 @@ def dashboard_loop(stop_event: "threading.Event", start_time: float, refresh_hz:
         t.add_row("status", f"[{status_color}]{status}[/{status_color}]")
         t.add_row("instruction", f"[italic]{_fmt(s.get('instruction'))}[/italic]")
 
-        # basics shown for BOTH panel types (only rows we actually have data for)
+        # basics (only rows we actually have data for)
         def row_if(label, val):
             if val is not None:
                 t.add_row(label, str(val))
         row_if("device", s.get("device"))
-        if s.get("hlp_backend") or s.get("hlp_ckpt"):
-            t.add_row("backend / ckpt", f"{_fmt(s.get('hlp_backend'))} / {_fmt(s.get('hlp_ckpt'))}")
-        row_if("memory format", s.get("mem_format"))
         row_if("image res", s.get("img_res"))
 
-        is_hlp = any(k in s for k in ("hlp_current", "hlp_model_next", "hlp_history", "hlp_backend"))
-        if is_hlp:
-            t.add_row("current", _fmt(s.get("hlp_current")))
-            t.add_row("model next", _fmt(s.get("hlp_model_next")))
-            t.add_row("decision", f"model={_fmt(s.get('hlp_model_decision'))} / server={_fmt(s.get('hlp_server_decision'))}")
-            t.add_row("stage / seconds", f"{_fmt(s.get('hlp_stage'))} / {_fmt(s.get('hlp_seconds'), '{:.1f}')}")
-            t.add_row("HLP latency", f"{_fmt(s.get('hlp_total_ms'), '{:.1f}')} ms "
-                                      f"(gen {_fmt(s.get('hlp_generate_ms'), '{:.1f}')} ms)")
-            t.add_row("history", _fmt(s.get("hlp_history")))
         t.add_row("uptime", f"{uptime:6.0f} s")
-        if not is_hlp:
-            t.add_row("", "")
-            t.add_row("obs in / target", f"{_fmt(s.get('obs_hz'), '{:.1f}')} / {_fmt(s.get('obs_hz_target'), '{:.1f}')} Hz")
-            t.add_row("history img / state", f"{_fmt(s.get('hist_img'))} / {_fmt(s.get('hist_state'))}")
-            # Image-feed liveness: how long since the last frame arrived (no thumbnail render).
-            frame_t = s.get("frame_t")
-            if frame_t is None:
-                img_text = "[dim]—[/dim]"
-            else:
-                age = time.time() - frame_t
-                cam = s.get("frame_cam", "?")
-                img_text = (f"[green]● receiving[/green]  {cam}  ({age * 1000:.0f} ms ago)" if age < 1.0
-                            else f"[red]○ stale[/red]  {cam}  ({age:.1f} s ago)")
-            t.add_row("image feed", img_text)
-            t.add_row("", "")
-            t.add_row("infer latency", f"{_fmt(s.get('infer_ms'), '{:.1f}')} ms")
-            t.add_row("executed / delay / ticks", f"{_fmt(s.get('infer_executed'))} / {_fmt(s.get('infer_delay'))} / {_fmt(s.get('infer_ticks'))}")
-            t.add_row("max inference delay", f"{_fmt(s.get('max_infer_ms'), '{:.1f}')} ms")
-            t.add_row("", "")
-            t.add_row("ctrl interval", f"{_fmt(s.get('ctrl_ms'), '{:.1f}')} ms (target {_fmt(s.get('ctrl_target_ms'), '{:.1f}')})")
-            t.add_row("ctrl missed ticks", f"{_fmt(s.get('ctrl_missed', 0))}")
-            t.add_row("action version", f"{_fmt(s.get('action_version', 0))}")
-            # Only servers that HAVE a reset path publish this; serve_psi0_sonic has
-            # none (a disconnect rebuilds the controller), so the row stays hidden.
-            row_if("reset requested", s.get("reset_requested"))
+        t.add_row("", "")
+        t.add_row("obs in / target", f"{_fmt(s.get('obs_hz'), '{:.1f}')} / {_fmt(s.get('obs_hz_target'), '{:.1f}')} Hz")
+        t.add_row("history img / state", f"{_fmt(s.get('hist_img'))} / {_fmt(s.get('hist_state'))}")
+        # Image-feed liveness: how long since the last frame arrived (no thumbnail render).
+        frame_t = s.get("frame_t")
+        if frame_t is None:
+            img_text = "[dim]—[/dim]"
+        else:
+            age = time.time() - frame_t
+            cam = s.get("frame_cam", "?")
+            img_text = (f"[green]● receiving[/green]  {cam}  ({age * 1000:.0f} ms ago)" if age < 1.0
+                        else f"[red]○ stale[/red]  {cam}  ({age:.1f} s ago)")
+        t.add_row("image feed", img_text)
+        t.add_row("", "")
+        t.add_row("infer latency", f"{_fmt(s.get('infer_ms'), '{:.1f}')} ms")
+        t.add_row("executed / delay / ticks", f"{_fmt(s.get('infer_executed'))} / {_fmt(s.get('infer_delay'))} / {_fmt(s.get('infer_ticks'))}")
+        t.add_row("max inference delay", f"{_fmt(s.get('max_infer_ms'), '{:.1f}')} ms")
+        t.add_row("", "")
+        t.add_row("ctrl interval", f"{_fmt(s.get('ctrl_ms'), '{:.1f}')} ms (target {_fmt(s.get('ctrl_target_ms'), '{:.1f}')})")
+        t.add_row("ctrl missed ticks", f"{_fmt(s.get('ctrl_missed', 0))}")
+        t.add_row("action version", f"{_fmt(s.get('action_version', 0))}")
+        # Only servers that HAVE a reset path publish this; serve_psi0_sonic has
+        # none (a disconnect rebuilds the controller), so the row stays hidden.
+        row_if("reset requested", s.get("reset_requested"))
         warn = s.get("warn")
         if warn:
             t.add_row("", "")
@@ -177,8 +164,7 @@ def dashboard_loop(stop_event: "threading.Event", start_time: float, refresh_hz:
         # Frame the panel red once an exception has been surfaced so it's obvious at a glance.
         border = "red" if error else "green"
         subtitle = f"[dim]log: {log_path}[/dim]" if log_path else None
-        panel_title = title or ("[bold]Psi-X HLP Server[/bold]" if is_hlp
-                                else "[bold]Psi-X Policy Server[/bold]")
+        panel_title = title or "[bold]Psi-X Policy Server[/bold]"
         return Panel(t, title=panel_title, subtitle=subtitle,
                      subtitle_align="left", border_style=border)
 

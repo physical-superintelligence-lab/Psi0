@@ -31,10 +31,10 @@ class EmbodimentTag(Enum):
     DECOUPLED_WBC_H1 = "decoupled_wbc_h1"
 
     """
-    PSIX_HE G1 + sonic body tokens: action.body_token (64D latent) produced by data_sonic.json.
+    PSIX G1 + sonic body tokens: action.body_token (64D latent) produced by data_sonic.json.
     Includes all subtask/memory annotations from manual_label_v1_0512_psix.
     """
-    PSIX_HE_G1_SONIC = "psix_he_g1_sonic"
+    PSIX_G1_SONIC = "psix_g1_sonic"
 
     """
     PSIX G1 + sonic with the NECK DoF (e.g. g1_neck_0617 / diverse_tasks): a distinct embodiment,
@@ -45,9 +45,9 @@ class EmbodimentTag(Enum):
     PSIX_G1_SONIC_NECK = "psix_g1_sonic_neck"
 
     """
-    PSIX_HE H1 + sonic body tokens: parallel to PSIX_HE_G1_SONIC for H1 embodiment.
+    PSIX H1 + sonic body tokens: parallel to PSIX_G1_SONIC for H1 embodiment.
     """
-    PSIX_HE_H1_SONIC = "psix_he_h1_sonic"
+    PSIX_H1_SONIC = "psix_h1_sonic"
 
     """
     EgoDex full-corpus pretrain packs (raw_egodex_to_psix.py): 480x270 egocentric video, 48D

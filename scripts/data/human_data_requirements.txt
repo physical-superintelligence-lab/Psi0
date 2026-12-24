@@ -1,0 +1,7 @@
+# Python 3.11; ffmpeg and ffprobe must also be installed.
+numpy==2.4.6
+pandas==3.0.6
+pyarrow==26.0.0
+h5py==3.16.0
+zarr==3.1.3
+remotezip==0.12.3

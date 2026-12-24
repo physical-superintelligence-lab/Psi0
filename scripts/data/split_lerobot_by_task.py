@@ -87,8 +87,6 @@ def main() -> None:
                     help="Keep the source task_index values instead of remapping to 0..T-1.")
     ap.add_argument("--stats", choices=["recompute", "copy"], default="recompute",
                     help="stats*.json: recompute over the subset (default) or copy the source's.")
-    ap.add_argument("--mode", choices=["hardlink", "copy", "symlink"], default="hardlink",
-                    help="How to place videos/images (parquet is always rewritten). Default hardlink.")
     ap.add_argument("--force", action="store_true", help="Overwrite an existing --dst.")
     ap.add_argument("--dry-run", action="store_true", help="Print the selection; write nothing.")
     args = ap.parse_args()
@@ -178,12 +176,12 @@ def main() -> None:
         for vk in video_keys:
             s = src / video_tmpl.format(episode_chunk=orig // chunks_size, episode_index=orig, video_key=vk)
             if s.exists():
-                place_file(s, dst / video_tmpl.format(episode_chunk=chunk, episode_index=new_idx, video_key=vk), args.mode)
+                place_file(s, dst / video_tmpl.format(episode_chunk=chunk, episode_index=new_idx, video_key=vk))
 
         for sub in img_subdirs:
             s = img_root / sub / old_tok
             if s.is_dir():
-                place_dir(s, dst / "images" / sub / new_tok, args.mode)
+                place_dir(s, dst / "images" / sub / new_tok)
 
         line = dict(row)
         line["episode_index"] = new_idx
