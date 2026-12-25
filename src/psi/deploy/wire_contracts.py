@@ -1,17 +1,14 @@
-"""Versioned wire contracts for the HLP x WM x VLA deployment stack.
+"""Versioned wire contracts for the WM x VLA deployment stack.
 
 Single source of truth for the cross-process protocol pieces that MUST be
 byte-identical on both ends of a socket:
 
   1. VLA condition provenance (rides in the existing, currently-unused
-     ``RequestMessage.condition`` dict — helpers.py:70-108) and the canonical
+     ``RequestMessage.condition`` dict) and the canonical
      condition-hash serialization the server recomputes over its *decoded*
      inputs. A client-supplied hash is never trusted by echo; the server
      recomputes and mismatches are protocol errors.
-  2. The uniform HLP response contract shared by serve_psix_hlp.py and
-     mock_psix_hlp_serve.py, plus reply-shape validation the poller runs
-     before adopting anything.
-  3. Gate-state vocabulary (RUN / HOLD / ABORT_LATCHED / HOLD_PATH_FAILURE)
+  2. Gate-state vocabulary (RUN / HOLD / ABORT_LATCHED / HOLD_PATH_FAILURE)
      shared by the robot-side orchestrator, tests, and dashboards.
 
 The robot client (GR00T repo) vendors a verbatim copy of the hash + condition
@@ -19,7 +16,7 @@ helpers; cross-repo consistency is enforced by the frozen golden vectors in
 ``scripts/tests/wire_contracts_golden.json`` — regenerate them ONLY with a version
 bump, never in place.
 
-Gate-state semantics (plan .logs/2026-07-07-WM_Serve/plan_next.md §5):
+Gate-state semantics:
 
   RUN                normal execution; every executed action's ack key equals
                      the active condition_key.
@@ -53,7 +50,6 @@ import numpy as np
 # ---------------------------------------------------------------------------
 CONDITION_SCHEMA_VERSION = "wm-vla-condition/1"
 CONDITION_HASH_VERSION = "wm-vla-condition-hash/1"
-HLP_SCHEMA_VERSION = "hlp-reply/1"
 WM_SCHEMA_VERSION = "wm-reply/1"
 
 
@@ -183,69 +179,6 @@ def ack_matches(ack: Any, *, vla_session_id: str, condition_id: int,
         and ack.get("action_condition_id") == condition_id
         and ack.get("action_condition_hash") == supplied_condition_hash
     )
-
-
-# ---------------------------------------------------------------------------
-# HLP uniform response contract (prod server + mock MUST both satisfy this)
-# ---------------------------------------------------------------------------
-HLP_DECISIONS = ("continue", "switch", "done")
-
-# Keys every well-formed HLP reply carries (predict AND control endpoints).
-HLP_REQUIRED_KEYS = (
-    "schema_version",
-    "decision",
-    "next_subtask",       # str | None
-    "instruction",        # str | None
-    "stage",              # int
-    "done",               # bool
-    "state_revision",     # int, monotonic per server lifetime
-    "robot_episode_session_id",  # str | None (None only before /reset/acquire)
-    "request_id",         # echo of the client's request_id (int | str | None)
-)
-
-# Optional keys (present when applicable).
-HLP_OPTIONAL_KEYS = (
-    "task_fingerprint",
-    "history", "history_items", "memory",
-    "model_decision", "model_next_subtask",
-    "pending_candidate", "pending_count",
-    "committed_event", "stale_generation_discarded",
-    "capture_id", "clean_start", "resumed",
-    "timing_ms", "inference_time_ms", "raw_text",
-)
-
-
-def validate_hlp_reply(obj: Any) -> Tuple[str, Optional[str]]:
-    """Classify an HLP reply BEFORE the poller adopts anything from it.
-
-    Returns (kind, why) with kind:
-      "error"     — HTTP-200 {"error": ...} body (server predict exception).
-                    Never touches is_initial / desired state; log throttled.
-      "malformed" — missing/mistyped required keys. Same handling as error.
-      "ok"        — safe to run through the adoption/confirmation logic.
-    """
-    if not isinstance(obj, dict):
-        return "malformed", "not a dict"
-    if "error" in obj:
-        return "error", str(obj.get("error"))[:200]
-    for k in HLP_REQUIRED_KEYS:
-        if k not in obj:
-            return "malformed", f"missing key {k!r}"
-    if obj["schema_version"] != HLP_SCHEMA_VERSION:
-        return "malformed", f"schema_version {obj['schema_version']!r}"
-    if obj["decision"] not in HLP_DECISIONS:
-        return "malformed", f"decision {obj['decision']!r}"
-    if not (obj["next_subtask"] is None or isinstance(obj["next_subtask"], str)):
-        return "malformed", "next_subtask type"
-    if not (obj["instruction"] is None or isinstance(obj["instruction"], str)):
-        return "malformed", "instruction type"
-    if not isinstance(obj["stage"], int) or isinstance(obj["stage"], bool):
-        return "malformed", "stage type"
-    if not isinstance(obj["done"], bool):
-        return "malformed", "done type"
-    if not isinstance(obj["state_revision"], int) or isinstance(obj["state_revision"], bool):
-        return "malformed", "state_revision type"
-    return "ok", None
 
 
 def canonical_json(obj: Any) -> str:

@@ -1857,6 +1857,7 @@ class Psi0Model(nn.Module):
             attention_mask=attention_mask,
             pixel_values=pixel_values,
             image_grid_thw=image_grid_thw,
+            logits_to_keep=1,  # hidden states only; skip the (B, S, vocab) logits
             output_hidden_states=True,
             return_dict=True
         ).hidden_states
@@ -2183,6 +2184,8 @@ class Psi0Model(nn.Module):
         mask_schedule: str = "exponential",
         guidance_weight: float = 5.0,  # DEPRECATED, see the guidance scaling note below
         guidance_alpha: float = 0.9,
+        goal_images: List[List[Image.Image]] | None = None,  # B * List of PIL goal images
+        valid_prefix_len: int | None = None,  # rows of prev_actions that are real (the rest is zero padding)
         **kwargs: str
     ) -> np.ndarray:
 
@@ -2212,6 +2215,8 @@ class Psi0Model(nn.Module):
         mask = self._create_soft_mask(
             H, d, s, schedule=mask_schedule, device=self.device
         )
+        if valid_prefix_len is not None:
+            mask[valid_prefix_len:] = 0  # never guide towards the caller's zero padding
         mask_expanded = mask.view(1, -1, 1).expand(1, self.action_horizon, self.action_dim)
 
         bsz = states.shape[0]
@@ -2220,10 +2225,12 @@ class Psi0Model(nn.Module):
         batch_pixel_values = []
         batch_image_grid_thw = []
 
-        for observation, instruction in zip(observations, instructions):
+        for b, (observation, instruction) in enumerate(zip(observations, instructions)):
             messages = []
             content = [{"type": "image", "image": img} for img in observation]
             content.append({"type": "text", "text": instruction})
+            if goal_images is not None and goal_images[b] is not None:
+                content.extend({"type": "image", "image": img} for img in goal_images[b])
             user_msg = {"role": "user", "content": content}
             messages.append([user_msg])
             texts = [

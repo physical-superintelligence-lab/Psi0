@@ -125,7 +125,9 @@ class PaddedCollatorForActionPrediction:
         if actions_mask is not None:
             output["actions_mask"] = actions_mask
 
-        raw_images = torch.stack([torch.from_numpy(np.array(instance["observations"])) for instance in instances]) if "observations" in instances[0] else None
+        # adaptive_resize: a batch straddling two packs mixes canvases
+        raw_images = _stack_images([torch.from_numpy(np.array(instance["observations"])) for instance in instances],
+                                   channels_first=False) if "observations" in instances[0] else None
         if raw_images is not None:
             output["observations"] = raw_images
 

@@ -41,7 +41,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import shutil
 from pathlib import Path
 
@@ -63,27 +62,15 @@ def dump_json(path: Path, obj) -> None:
     path.write_text(json.dumps(obj, indent=4))
 
 
-def place_file(src: Path, dst: Path, mode: str) -> None:
-    """Materialize ``src`` at ``dst`` via hardlink (default), symlink, or copy."""
+def place_file(src: Path, dst: Path) -> None:
     dst.parent.mkdir(parents=True, exist_ok=True)
-    if dst.exists() or dst.is_symlink():
-        dst.unlink()
-    if mode == "hardlink":
-        try:
-            os.link(src, dst)
-            return
-        except OSError:
-            pass  # cross-device etc. -> fall back to copy
-    if mode == "symlink":
-        os.symlink(os.path.abspath(src), dst)
-        return
     shutil.copy2(src, dst)
 
 
-def place_dir(src_dir: Path, dst_dir: Path, mode: str) -> None:
+def place_dir(src_dir: Path, dst_dir: Path) -> None:
     for f in sorted(src_dir.rglob("*")):
         if f.is_file():
-            place_file(f, dst_dir / f.relative_to(src_dir), mode)
+            place_file(f, dst_dir / f.relative_to(src_dir))
 
 
 # ------------------------------------------------------------------------ stats
@@ -123,7 +110,6 @@ def build_split(
     ep_meta: dict[int, dict],
     stats_meta: dict[int, dict],
     stats_json_obj: dict,
-    mode: str,
 ) -> dict:
     """Write one split. ``orig_indices`` are source episode indices (already sorted)."""
     chunks_size = info["chunks_size"]
@@ -162,13 +148,13 @@ def build_split(
         for vk in video_keys:
             s = src / video_tmpl.format(episode_chunk=orig // chunks_size, episode_index=orig, video_key=vk)
             if s.exists():
-                place_file(s, dst / video_tmpl.format(episode_chunk=chunk, episode_index=new_idx, video_key=vk), mode)
+                place_file(s, dst / video_tmpl.format(episode_chunk=chunk, episode_index=new_idx, video_key=vk))
 
         # --- subgoal image folders ---
         for sub in img_subdirs:
             s = img_root / sub / old_tok
             if s.is_dir():
-                place_dir(s, dst / "images" / sub / new_tok, mode)
+                place_dir(s, dst / "images" / sub / new_tok)
 
         # --- meta rows ---
         line = dict(ep_meta[orig])
@@ -213,8 +199,6 @@ def main() -> None:
     ap.add_argument("--val", required=True, type=Path, help="Output val root.")
     ap.add_argument("--val-episodes", required=True,
                     help="Comma-separated SOURCE episode indices to put in val, e.g. '6,10,16'.")
-    ap.add_argument("--mode", choices=["hardlink", "copy", "symlink"], default="hardlink",
-                    help="How to place videos/images (parquet is always rewritten). Default hardlink.")
     ap.add_argument("--force", action="store_true", help="Overwrite existing train/val output dirs.")
     args = ap.parse_args()
 
@@ -251,8 +235,8 @@ def main() -> None:
     print(f"Val    : {val_eps}")
     print(f"Train  : {train_eps}")
 
-    tr = build_split(src, args.train, train_eps, info, ep_meta, stats_meta, stats_json_obj, args.mode)
-    va = build_split(src, args.val, val_eps, info, ep_meta, stats_meta, stats_json_obj, args.mode)
+    tr = build_split(src, args.train, train_eps, info, ep_meta, stats_meta, stats_json_obj)
+    va = build_split(src, args.val, val_eps, info, ep_meta, stats_meta, stats_json_obj)
     print(f"\nTrain -> {args.train}  ({tr['episodes']} eps, {tr['frames']} frames)")
     print(f"Val   -> {args.val}  ({va['episodes']} eps, {va['frames']} frames)")
 
