@@ -159,7 +159,6 @@ class PretrainTrainer(Qwen3vlMixin, Trainer):
             else:
                 raise ValueError(f"Unknown sampler type: {self.data_cfg.sampler}")
             # self.accelerator.even_batches = False
-            g = shuffle = batch_size = drop_last = None
         else:
             batch_sampler = None
             batch_size = self.train_cfg.train_batch_size
@@ -199,7 +198,7 @@ class PretrainTrainer(Qwen3vlMixin, Trainer):
             if not is_psix_mixture_dataset_enabled:
                 train_dataloader_kwargs["generator"] = torch.Generator().manual_seed(self.cfg.seed or 42)
                 train_dataloader_kwargs["worker_init_fn"] = worker_init_fn
-                train_dataloader_kwargs["shuffle"] = shuffle
+                train_dataloader_kwargs["shuffle"] = True
 
             self.train_dataloader = DataLoader(
                 train_dataset,
